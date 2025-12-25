@@ -1,0 +1,71 @@
+const synth = window.speechSynthesis;
+    const voiceSelect = document.getElementById('voice-select');
+    const readButton = document.getElementById('read-aloud-button');
+    const content = document.getElementById('exam-content');
+    let voices = [];
+
+    function populateVoiceList() {
+        // 获取所有语音，并筛选出英文(en)语音
+        voices = synth.getVoices().filter(voice => voice.lang.startsWith('en'));
+        
+        // 排序逻辑：优先显示女声 (Female/Google US English/Zira 等关键词)
+        voices.sort((a, b) => {
+            const nameA = a.name.toLowerCase();
+            const nameB = b.name.toLowerCase();
+            const isA_Female = nameA.includes('female') || nameA.includes('zira') || nameA.includes('samantha') || nameA.includes('google us english');
+            const isB_Female = nameB.includes('female') || nameB.includes('zira') || nameB.includes('samantha') || nameB.includes('google us english');
+            if (isA_Female && !isB_Female) return -1;
+            if (!isA_Female && isB_Female) return 1;
+            return 0;
+        });
+
+        voiceSelect.innerHTML = '';
+        if (voices.length === 0) {
+            voiceSelect.innerHTML = '<option value="">No English Voices Found</option>';
+            return;
+        }
+
+        voices.forEach(voice => {
+            const option = document.createElement('option');
+            option.textContent = `${voice.name} (${voice.lang})`;
+            option.value = voice.name;
+            voiceSelect.appendChild(option);
+        });
+    }
+
+    populateVoiceList();
+    if (speechSynthesis.onvoiceschanged !== undefined) {
+        speechSynthesis.onvoiceschanged = populateVoiceList;
+    }
+
+    readButton.addEventListener('click', () => {
+        if (synth.speaking) {
+            synth.cancel();
+            readButton.textContent = 'Start Reading';
+            return;
+        }
+
+        // 获取全文内容
+        let rawText = content.innerText;
+
+        // 【核心改动】使用正则表达式移除所有中文字符，防止中文发音
+        // \u4e00-\u9fa5 是常见汉字范围，[^\x00-\xff] 可以移除大部分双字节字符
+        let englishOnlyText = rawText.replace(/[\u4e00-\u9fa5]/g, '');
+
+        const utterance = new SpeechSynthesisUtterance(englishOnlyText);
+        
+        // 设置选择的语音
+        const selectedVoice = voices.find(v => v.name === voiceSelect.value);
+        if (selectedVoice) {
+            utterance.voice = selectedVoice;
+            utterance.lang = selectedVoice.lang;
+        } else {
+            utterance.lang = 'en-US';
+        }
+
+        // 朗读状态反馈
+        utterance.onstart = () => readButton.textContent = 'Stop Reading';
+        utterance.onend = () => readButton.textContent = 'Start Reading';
+        
+        synth.speak(utterance);
+    });
